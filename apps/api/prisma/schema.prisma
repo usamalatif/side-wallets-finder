@@ -1,0 +1,123 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model KOL {
+  id            String   @id @default(cuid())
+  name          String
+  twitterHandle String?
+  verified      Boolean  @default(false)
+  wallets       Wallet[]
+  createdAt     DateTime @default(now())
+}
+
+model Wallet {
+  address         String        @id
+  kolId           String?
+  kol             KOL?          @relation(fields: [kolId], references: [id])
+  type            WalletType    @default(UNKNOWN)
+  confidenceScore Float         @default(0)
+  discoveryMethod String?
+  firstSeen       DateTime      @default(now())
+  lastActive      DateTime?
+  solBalance      Float         @default(0)
+  outEdges        WalletEdge[]  @relation("FromWallet")
+  inEdges         WalletEdge[]  @relation("ToWallet")
+  transactions    Transaction[]
+
+  @@index([kolId])
+  @@index([type])
+  @@index([lastActive])
+}
+
+enum WalletType {
+  MAIN
+  SIDE
+  FRESH
+  UNKNOWN
+}
+
+model WalletEdge {
+  id                  String   @id @default(cuid())
+  fromAddress         String
+  toAddress           String
+  from                Wallet   @relation("FromWallet", fields: [fromAddress], references: [address])
+  to                  Wallet   @relation("ToWallet", fields: [toAddress], references: [address])
+  relationshipType    String
+  totalSolTransferred Float    @default(0)
+  totalTransfers      Int      @default(0)
+  firstTransferAt     DateTime @default(now())
+
+  @@unique([fromAddress, toAddress, relationshipType])
+  @@index([fromAddress])
+  @@index([toAddress])
+}
+
+model Transaction {
+  signature     String   @id
+  walletAddress String
+  wallet        Wallet   @relation(fields: [walletAddress], references: [address])
+  type          String
+  tokenMint     String?
+  amountSol     Float?
+  amountTokens  Float?
+  timestamp     DateTime
+  block         BigInt
+
+  @@index([walletAddress])
+  @@index([tokenMint])
+  @@index([block])
+  @@index([timestamp])
+}
+
+model Bundle {
+  id              String   @id @default(cuid())
+  tokenMint       String
+  detectedAt      DateTime @default(now())
+  walletAddresses String[]
+  blockStart      BigInt
+  blockEnd        BigInt
+  confidenceScore Float
+
+  @@index([tokenMint])
+  @@index([detectedAt])
+}
+
+model User {
+  id              String           @id @default(cuid())
+  email           String?          @unique
+  passwordHash    String?
+  telegramChatId  String?          @unique
+  helioCustomerId String?
+  tier            SubscriptionTier @default(FREE)
+  alertConfigs    AlertConfig[]
+  createdAt       DateTime         @default(now())
+}
+
+enum SubscriptionTier {
+  FREE
+  PRO
+  ELITE
+  FUND
+}
+
+model AlertConfig {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id])
+  kolId           String?
+  walletAddress   String?
+  minSolThreshold Float    @default(0.1)
+  alertTypes      String[]
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  @@index([userId])
+  @@index([kolId])
+  @@index([walletAddress])
+}
