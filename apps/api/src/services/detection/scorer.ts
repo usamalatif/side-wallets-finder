@@ -17,11 +17,23 @@ export async function calculateConfidence(
     const fundedByKol = fundedEdges.some((e) => e.from.type === 'MAIN');
     if (fundedByKol) score += CONFIDENCE_WEIGHTS.FUNDED_BY_KOL;
 
-    // 2. Bundle co-occurrence? (25 points)
+    // 2. Bundle co-occurrence OR co-buy pattern (25 points)
+    // Fires via the bundle detector (3+ wallets, 3-block window) OR the co-buy
+    // detector (same wallet buys same tokens as KOL across 2+ different tokens).
     const bundles = await prisma.bundle.findMany({
       where: { walletAddresses: { has: walletAddress } },
     });
-    if (bundles.length > 0) score += CONFIDENCE_WEIGHTS.BUNDLE_CO_OCCURRENCE;
+    if (bundles.length > 0) {
+      score += CONFIDENCE_WEIGHTS.BUNDLE_CO_OCCURRENCE;
+    } else {
+      const coBuyEdges = await prisma.walletEdge.findMany({
+        where: { toAddress: walletAddress, relationshipType: 'bundle_co-buy' },
+      });
+      const totalCoBuys = coBuyEdges.reduce((sum, e) => sum + e.totalTransfers, 0);
+      if (totalCoBuys >= 3) score += CONFIDENCE_WEIGHTS.BUNDLE_CO_OCCURRENCE;
+      else if (totalCoBuys >= 2) score += Math.round(CONFIDENCE_WEIGHTS.BUNDLE_CO_OCCURRENCE * 0.6);
+      else if (totalCoBuys >= 1) score += Math.round(CONFIDENCE_WEIGHTS.BUNDLE_CO_OCCURRENCE * 0.3);
+    }
 
     // 3. Behavioral similarity (20 points max)
     const behavioralScore = await calculateBehavioralSimilarity(walletAddress);
@@ -45,8 +57,12 @@ export async function calculateConfidence(
       }
     }
 
-    // 5. Supply receipt (8 points) — V2, stub
-    // score += CONFIDENCE_WEIGHTS.SUPPLY_RECEIPT;
+    // 5. Supply receipt via BubbleMaps (8 points)
+    // Fires when the wallet shares a token supply cluster with the KOL.
+    const supplyLinks = await prisma.walletEdge.count({
+      where: { toAddress: walletAddress, relationshipType: 'supply_link' },
+    });
+    if (supplyLinks > 0) score += CONFIDENCE_WEIGHTS.SUPPLY_RECEIPT;
   } catch (err) {
     logger.error({ err, walletAddress }, 'Error calculating confidence');
   }

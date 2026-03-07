@@ -43,3 +43,14 @@ export function emitBundleDetected(data: {
 }): void {
   io?.emit('bundle:detected', data);
 }
+
+export function emitScanComplete(
+  kolId: string,
+  result: { walletsFound: number; txProcessed: number }
+): void {
+  io?.emit('scan:complete', {
+    kolId,
+    ...result,
+    timestamp: new Date().toISOString(),
+  });
+}

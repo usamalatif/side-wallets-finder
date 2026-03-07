@@ -116,17 +116,52 @@ class HeliusService {
 
   async getTransactionHistory(
     address: string,
-    limit: number = 100
+    limit: number = 100,
+    type?: string,
+    before?: string
   ): Promise<HeliusEnhancedTransaction[]> {
     try {
+      const params = new URLSearchParams({
+        'api-key': env.HELIUS_API_KEY,
+        limit: String(limit),
+      });
+      if (type) params.set('type', type);
+      if (before) params.set('before', before);
+
       const { data } = await axios.get<HeliusEnhancedTransaction[]>(
-        `${HELIUS_API_BASE}/addresses/${address}/transactions?api-key=${env.HELIUS_API_KEY}&limit=${limit}`
+        `${HELIUS_API_BASE}/addresses/${address}/transactions?${params}`
       );
       return data;
     } catch (err) {
       logger.error({ err, address }, 'Failed to get transaction history');
       return [];
     }
+  }
+
+  /**
+   * Fetch all TRANSFER-type transactions for an address, paginating until
+   * `maxPages` pages are fetched or the results are exhausted.
+   * This is the cheapest way to find SOL-out events on a high-volume wallet.
+   */
+  async getTransferHistory(
+    address: string,
+    maxPages: number = 5
+  ): Promise<HeliusEnhancedTransaction[]> {
+    const all: HeliusEnhancedTransaction[] = [];
+    let before: string | undefined;
+
+    for (let page = 0; page < maxPages; page++) {
+      const page_txs = await this.getTransactionHistory(address, 100, 'TRANSFER', before);
+      if (page_txs.length === 0) break;
+
+      all.push(...page_txs);
+      before = page_txs[page_txs.length - 1].signature;
+
+      if (page_txs.length < 100) break; // last page
+    }
+
+    logger.debug({ address, total: all.length }, 'Fetched TRANSFER history');
+    return all;
   }
 
   async getAssetsByOwner(address: string): Promise<unknown[]> {

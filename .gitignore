@@ -6,3 +6,4 @@ dist/
 .DS_Store
 .prisma/
 apps/api/prisma/migrations/
+apps/web/.next

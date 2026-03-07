@@ -64,3 +64,7 @@ bootstrap().catch((err) => {
   logger.fatal({ err }, 'Failed to start ShadowTrack');
   process.exit(1);
 });
+
+process.on('unhandledRejection', (err) => {
+  logger.error({ err }, 'Unhandled promise rejection (process kept alive)');
+});

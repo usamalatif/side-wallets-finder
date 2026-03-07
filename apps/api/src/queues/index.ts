@@ -3,6 +3,16 @@ import { env } from '../config/env.js';
 import { logger } from '../lib/logger.js';
 import type { HeliusEnhancedTransaction } from '@shadowtrack/shared';
 
+export const historicalScanQueue = new Queue('historical-scan', {
+  connection: { url: env.REDIS_URL },
+  defaultJobOptions: {
+    attempts: 2,
+    backoff: { type: 'exponential', delay: 2000 },
+    removeOnComplete: true,   // remove immediately so the same KOL can be re-scanned
+    removeOnFail: { count: 50 },
+  },
+});
+
 const connection = { url: env.REDIS_URL };
 
 export const transactionQueue = new Queue('transaction-processing', {
@@ -42,6 +52,16 @@ export async function enqueueTransaction(
     jobId: tx.signature, // deduplication key
   });
   logger.debug({ signature: tx.signature }, 'Enqueued transaction');
+}
+
+export async function enqueueHistoricalScan(kolId: string): Promise<string> {
+  const job = await historicalScanQueue.add(
+    'scan',
+    { kolId },
+    { jobId: `hist-scan-${kolId}` } // one scan at a time per KOL
+  );
+  logger.debug({ kolId, jobId: job.id }, 'Enqueued historical scan');
+  return job.id!;
 }
 
 export async function enqueueBundleCheck(data: {

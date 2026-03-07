@@ -480,8 +480,11 @@ bot.command('help', async (ctx: Context) => {
 });
 
 export function startTelegramBot() {
-  bot.launch();
-  logger.info('Telegram bot started');
+  bot.launch().catch((err: unknown) => {
+    logger.warn({ err }, 'Telegram bot failed to start (continuing without it)');
+  });
+
+  logger.info('Telegram bot starting...');
 
   process.once('SIGINT', () => bot.stop('SIGINT'));
   process.once('SIGTERM', () => bot.stop('SIGTERM'));

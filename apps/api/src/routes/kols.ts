@@ -3,6 +3,8 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
+import { enqueueHistoricalScan } from '../queues/index.js';
+import { logger } from '../lib/logger.js';
 
 const router = Router();
 
@@ -190,6 +192,19 @@ router.post('/', requireAuth, async (req: Request, res: Response) => {
     }
     throw err;
   }
+});
+
+// POST /api/kols/:id/scan — trigger historical scan for a KOL
+router.post('/:id/scan', async (req: Request, res: Response) => {
+  const kol = await prisma.kOL.findUnique({ where: { id: req.params.id } });
+  if (!kol) {
+    res.status(404).json({ error: 'KOL not found' });
+    return;
+  }
+
+  logger.info({ kolId: req.params.id, kolName: kol.name }, 'Scan requested');
+  const jobId = await enqueueHistoricalScan(req.params.id);
+  res.json({ message: 'Scan started', jobId });
 });
 
 export default router;
